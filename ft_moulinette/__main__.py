@@ -9,7 +9,7 @@ from .report import render
 def main():
     p = argparse.ArgumentParser(
         prog='ft-moulinette',
-        description='Moulinette locale pour Libft 1.3 — 43 fonctions — et Printf 1.1 — 12 groupes — de 42.',
+        description='Moulinette locale pour Libft 1.3 (43 fonctions), Printf 1.1 et Get Next Line 1.3 de 42.',
         epilog='''
 Exemples :
   # Tester le dossier courant
@@ -46,8 +46,8 @@ Exemples :
 ''',
         formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    p.add_argument('--project', choices=('auto', 'libft', 'printf'), default='auto',
-                   help='Sujet à tester (auto, libft ou printf).')
+    p.add_argument('--project', choices=('auto', 'libft', 'printf', 'gnl'), default='auto',
+                   help='Sujet à tester (auto, libft, printf ou gnl).')
     p.add_argument('target', nargs='?', default='.', metavar='CIBLE',
                    help='Projet à tester (dossier ou fichier .c/.h, par défaut : le dossier courant).')
     p.add_argument('-v', '--verbose', action='store_true',
@@ -99,7 +99,7 @@ Exemples :
         print(json.dumps(
             dict(
                 schema_version=1,
-                module='printf-1.1' if subject == 'printf' else 'libft-1.3',
+                module={'printf': 'printf-1.1', 'gnl': 'gnl-1.3'}.get(subject, 'libft-1.3'),
                 summary=counts,
                 results=rows
             ),

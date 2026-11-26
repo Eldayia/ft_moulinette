@@ -41,6 +41,7 @@ Les projets C et leurs Makefiles exécutent du code avec les droits de l’utili
 | `ft_moulinette/prototypes.py` | Signatures publiques Libft attendues |
 | `ft_moulinette/runner.py` | Construction/exécution d’un banc Libft, Valgrind et pannes malloc |
 | `ft_moulinette/printf.py` | Racine Printf, découverte récursive, compilation et orchestration des groupes |
+| `ft_moulinette/gnl.py` | Découverte Get Next Line 1.3, compilation et banc fonctionnel |
 | `ft_moulinette/printf_cases.py` | Douze groupes et banc C de comparaison avec `snprintf` |
 | `ft_moulinette/build.py` | Règles Makefile, état des fichiers et reconstructions après modification |
 | `ft_moulinette/audit.py` | Interception via PATH des outils de compilation et d’archivage |
@@ -68,7 +69,7 @@ Les valeurs publiques par défaut sont : cible `.`, projet `auto`, 500 itératio
 
 Chaque résultat possède `file`, `line`, `column`, `check`, `status`, `message`. `diagnostics` et `raw_message` sont optionnels. Le JSON expose `schema_version=1`, `module`, `summary`, `results`.
 
-- `module` vaut `libft-1.3` ou `printf-1.1`.
+- `module` vaut `libft-1.3`, `printf-1.1` ou `gnl-1.3`.
 - `summary` ne contient que les statuts présents.
 - Les chemins des résultats et diagnostics doivent désigner les fichiers originaux.
 - Le préfixe `archive:` identifie les tests contre l’archive produite par le Makefile.
@@ -105,6 +106,10 @@ Même en mode fichier, le module teste l’ensemble de `ft_printf` ; seule la po
 La sortie est binaire : préserver les NUL de `%c` et la comparaison du nombre d’octets retourné. Les douze groupes s’exécutent séparément : une erreur doit arrêter son groupe, tout en laissant les autres s’exécuter. Les appels internes définis dans le projet sont admis ; ne pas transposer l’interdiction des auxiliaires non `static` de Libft à Printf.
 
 Les erreurs fonctionnelles Printf sont reformulées pédagogiquement tout en conservant la sortie brute. Les résultats de mémoire des groupes sont regroupés par diagnostic et distinguent sources et archive ; les problèmes de prototypes nomment le header attendu. Cela n’étend pas le périmètre des formats invalides, bonus, flags/largeurs/précisions, format NULL, `%s` NULL, erreurs d’écriture ou pannes malloc, qui restent hors périmètre.
+
+### Get Next Line
+
+Le module GNL 1.3 attend à la racine `get_next_line.c`, `get_next_line_utils.c` et `get_next_line.h`, avec le prototype obligatoire `char *get_next_line(int fd)`. Il compile et exécute les sources fournies par l’étudiant; son harness ne remplace jamais cette fonction par un oracle. Les compilations fonctionnelles testent l’absence de `BUFFER_SIZE` défini en ligne de commande puis les valeurs 1, 42, 9999 et 10000000, et vérifient prototype (dont `-Wstrict-prototypes`), dépendances externes, données globales et symboles d’auxiliaires partagés. Le harness couvre fichier vide, newline seul, lignes vides, lignes aux frontières de buffer, EOF sans newline/répété, stdin, fd invalide, erreur de lecture via dossier et retour d’un pipe avant fermeture de l’écrivain. L’injection `--wrap=malloc` reste active sous `--no-memory`, mais examine au plus les huit premières positions d’allocation et s’arrête dès que l’indice dépasse le nombre d’appels observé; ce n’est pas exhaustif. Quand disponible et démarrable, Valgrind rejoue aussi les injections effectivement déclenchées avec les catégories de fuite complètes; un échec de précontrôle est `unavailable`, pas un échec étudiant. Sont hors couverture : les erreurs `read` transitoires et les garanties de reprise après panne d’allocation. La taille de pile est relevée uniquement par le processus enfant du harness afin de pouvoir tester un buffer de 10 Mio sur les implémentations qui le placent sur la pile. Ne pas présenter ce module comme certification.
 
 ### Processus et Makefile
 
@@ -157,6 +162,7 @@ python3 -m unittest discover -s tests -p 'test_install.py' -v
 | `test_full_project.py` | 43 fonctions, prototypes, véritable archive et 44 reconstructions source/header |
 | `test_build_audit.py`, `test_regressions.py` | Flags manquants, archive vide, nettoyage sans effet, globales static, mémoire et nettoyage de lstmap |
 | `test_printf.py` | Douze groupes, sources imbriquées, JSON, archive, NUL, retours, mutations, crashes/timeouts et fuite |
+| `test_gnl.py` | Prototype, symboles partagés/globaux, buffers, lignes/EOF, stdin/pipe, erreurs, pannes malloc et fuite Valgrind |
 | `test_diagnostics.py`, `test_failure_messages.py`, `test_report.py` | Emplacements, messages utiles, présentation et distinction des problèmes |
 | `test_cli.py` | Aide CLI, options, valeurs par défaut, erreurs de paramètres, codes de sortie et JSON |
 | `test_reproduction.py` | Présence des paramètres de reproduction pour crashes et timeouts fonctionnels |
@@ -170,7 +176,8 @@ L’aide CLI présente les descriptions des options, leurs valeurs par défaut, 
 
 ### Validation finale : 26 novembre 2026
 
-- `python3 -m unittest discover -s tests -v` : **62 tests réussis, 0 échec, 0 ignoré, en 56,843 s**.
+- `python3 -m unittest discover -s tests -v` : **75 tests réussis, 0 échec, 0 ignoré, en 176,392 s**.
+- `python3 -m unittest discover -s tests -p 'test_gnl.py' -v` : **13 tests réussis, 0 échec, 0 ignoré, en 119,392 s**.
 - `python3 -m unittest discover -s tests -p 'test_printf.py' -v` : **13 tests réussis, en 21,625 s** ; ces tests sont également inclus dans la suite complète.
 - `node --check integrations/vscode/extension.js`, `sh -n install.sh package.sh`, `git diff --check` et `valgrind --quiet /bin/true` : réussis (Valgrind retourne 0).
 - Les tests réels de fuite et de dépassement mémoire ont réussi.

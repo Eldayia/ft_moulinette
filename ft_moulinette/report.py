@@ -46,7 +46,7 @@ def render(rows, target, verbose=False, subject='libft'):
     def style(text, codes):
         return f'\033[{codes}m{text}\033[0m' if styled else text
 
-    name = 'Printf' if subject == 'printf' else 'Libft'
+    name = {'printf': 'Printf', 'gnl': 'Get Next Line'}.get(subject, 'Libft')
     archive_name = 'libftprintf.a' if subject == 'printf' else 'libft.a'
     title = name if target.name.lower() == name.lower() else f'{name} · {target.name}'
     lines = [style(title, '1;36'), '─' * min(width, 48)]

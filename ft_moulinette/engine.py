@@ -38,8 +38,8 @@ def execute(args, cwd, timeout=15):
 
 
 def detect_project(target, subject='auto'):
-    if subject not in ('auto', 'libft', 'printf'):
-        raise ValueError('Projet attendu : auto, libft ou printf')
+    if subject not in ('auto', 'libft', 'printf', 'gnl'):
+        raise ValueError('Projet attendu : auto, libft, printf ou gnl')
     if subject != 'auto':
         return subject
     target = Path(target).resolve()
@@ -49,8 +49,14 @@ def detect_project(target, subject='auto'):
         candidate = project_root(target)
         if list(candidate.rglob('ft_printf.h')) or (candidate/'libftprintf.a').exists():
             return 'printf'
+        from .gnl import project_root as gnl_project_root
+        candidate = gnl_project_root(target)
+        if list(candidate.rglob('get_next_line.h')):
+            return 'gnl'
     if list(root.rglob('ft_printf.h')) or (root/'libftprintf.a').exists() or target.name in ('ft_printf.c', 'ft_printf.h'):
         return 'printf'
+    if list(root.rglob('get_next_line.h')) or target.name in ('get_next_line.c', 'get_next_line.h', 'get_next_line_utils.c'):
+        return 'gnl'
     return 'libft'
 
 
@@ -59,6 +65,9 @@ def run(target, norm=True, memory=True, iterations=500, seed=42, timeout=15, bui
     if subject == 'printf':
         from .printf import run_printf
         return run_printf(target, norm, memory, iterations, seed, timeout, build)
+    elif subject == 'gnl':
+        from .gnl import run_gnl
+        return run_gnl(target, norm, memory, iterations, seed, timeout, build)
     seed = seed % (2 ** 32)
     target = Path(target).resolve()
     if not target.exists() or (target.is_file() and target.suffix not in ('.c', '.h')):
@@ -88,8 +97,13 @@ def run(target, norm=True, memory=True, iterations=500, seed=42, timeout=15, bui
         project = work / 'project'
         shutil.copytree(root, project, ignore=shutil.ignore_patterns('.git', '.venv', '__pycache__', 'node_modules'), symlinks=True)
         if target.is_dir():
-            for name in ['Makefile','libft.h','README.md'] + ['ft_'+f+'.c' for f in FUNCTIONS]:
-                if not (root/name).is_file(): add(name,'presence','missing','Fichier attendu absent')
+            if subject == 'gnl':
+                required_files = ['get_next_line.h', 'get_next_line.c', 'get_next_line_utils.c']
+                for name in required_files:
+                    if not (root/name).is_file(): add(name,'presence','missing','Fichier attendu absent')
+            else:
+                for name in ['Makefile','libft.h','README.md'] + ['ft_'+f+'.c' for f in FUNCTIONS]:
+                    if not (root/name).is_file(): add(name,'presence','missing','Fichier attendu absent')
             for file in root.rglob('*'):
                 if any(p.startswith('.') for p in file.relative_to(root).parts): continue
                 if file.suffix in ('.c','.h') and file.parent != root:

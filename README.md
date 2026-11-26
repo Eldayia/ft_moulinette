@@ -32,7 +32,7 @@ La commande `moulinette` n’est disponible qu’après ce rechargement du shell
 | Je veux… | Commande |
 | --- | --- |
 | Tester le dossier courant | `moulinette` |
-| Choisir explicitement le sujet | `moulinette /chemin/vers/projet --project libft` (ou `printf`) |
+| Choisir explicitement le sujet | `moulinette /chemin/vers/projet --project libft` (ou `printf`, `gnl`) |
 | Tester un fichier en développement | `moulinette /chemin/vers/projet/ft_strlen.c` |
 | Voir les détails | `moulinette /chemin/vers/projet --verbose` |
 | Désactiver Valgrind | `moulinette /chemin/vers/projet --no-memory` |
@@ -246,6 +246,25 @@ Les contrôles incluent :
 - Injection des pannes de `malloc` avec le linker GNU : allocations observées sur les entrées témoins, dont un `split` de trois mots ; échec des trois allocations de nœuds de `lstmap` et vérification du nettoyage des contenus.
 - Tests fonctionnels, mémoire et allocations rejoués contre la véritable `libft.a` construite par le Makefile.
 
+### Get Next Line 1.3
+
+Le module reconnaît les projets contenant `get_next_line.h` et teste le prototype
+`char *get_next_line(int fd)` contre les sources racine `get_next_line.c` et
+`get_next_line_utils.c`. Il compile avec `-Wall -Wextra -Werror`, sans définition
+de `BUFFER_SIZE` puis avec les tailles 1, 42, 9999 et 10000000. Les scénarios
+couvrent fichier vide, newline seul, lignes vides successives, frontières de
+buffer, dernière ligne sans newline, EOF répété, stdin, fd invalide, erreur de
+lecture et pipe dont l’écrivain reste ouvert après l’envoi d’une ligne. Les pannes
+de `malloc` sont injectées même avec `--no-memory`, jusqu’à huit positions (arrêt
+plus tôt dès qu’une position dépasse le nombre d’allocations observées); cette
+couverture n’est pas exhaustive. Quand Valgrind démarre, les scénarios mémoire et
+les pannes malloc effectivement injectées sont aussi rejoués avec les catégories
+de fuite complètes. Un échec de précontrôle Valgrind est signalé `unavailable`.
+Le contrôle des symboles autorise les auxiliaires définis dans les sources du
+projet, mais vérifie les dépendances externes et les données globales. Cette suite
+finie ne certifie pas tous les comportements possibles (par exemple les erreurs
+de lecture transitoires ou la reprise après une panne d’allocation).
+
 ### Printf 1.1 : 12 groupes
 
 Les groupes sont : texte littéral, `%c`, `%s`, `%p`, `%d`, `%i`, `%u`, `%x`, `%X`, `%%`, mélanges et cas aléatoires reproductibles.
@@ -454,6 +473,6 @@ node --check integrations/vscode/extension.js
 sh -n install.sh package.sh
 ```
 
-La suite utilise `unittest`, compile des programmes C temporaires et couvre notamment Libft, les groupes Printf, les références, les mutations, les diagnostics, le JSON, les archives et les reconstructions Makefile. **Validation finale du 26 novembre 2026 :** 62 tests réussis, 0 échec, 0 ignoré, en 56,843 s ; la sélection Printf a exécuté 13 tests réussis en 21,625 s et figure aussi dans la suite complète. `node --check integrations/vscode/extension.js`, `sh -n install.sh package.sh` et `valgrind --quiet /bin/true` ont également réussi ; les tests réels de fuite et de dépassement mémoire ont passé. Python 3.10 n’a pas été exécuté (Python 3.14 était disponible). Seul un smoke test Neovim headless est validé ; les interfaces graphiques Neovim, VSCode et CLion ne l’ont pas été. Aucun artefact ou plugin n’a été reconstruit. Voir [AGENT.md](AGENT.md) pour les contrats et détails techniques.
+La suite utilise `unittest`, compile des programmes C temporaires et couvre notamment Libft, Printf, Get Next Line, les références, les mutations, les diagnostics, le JSON, les archives et les reconstructions Makefile. **Validation du 26 novembre 2026 :** `python3 -m unittest discover -s tests -v` a réussi (75 tests, 0 échec, 0 ignoré, 176,392 s). La sélection GNL a exécuté 13 tests réussis en 119,392 s; la sélection Printf a exécuté 13 tests réussis en 20,719 s. `node --check integrations/vscode/extension.js`, `sh -n install.sh package.sh` et `valgrind --quiet /bin/true` ont également réussi ; les tests réels de fuite et de dépassement mémoire ont passé. Python 3.10 n’a pas été exécuté (Python 3.14 était disponible). Seul un smoke test Neovim headless est validé ; les interfaces graphiques Neovim, VSCode et CLion ne l’ont pas été. Aucun artefact ou plugin n’a été reconstruit. Voir [AGENT.md](AGENT.md) pour les contrats et détails techniques.
 
 Les archives générées, environnements virtuels, caches et journaux sont des artefacts locaux ignorés par Git. Leur présence ne garantit pas qu’ils correspondent aux dernières sources.
