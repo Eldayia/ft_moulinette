@@ -16,34 +16,60 @@ NORM = {
 }
 
 
-def explain(check, status, raw, details):
+def _reproduction_context(raw):
+    """Keep complete, well-formed functional context without interpreting its fields."""
+    lines = raw.splitlines()
+    for index, line in enumerate(lines):
+        if not re.match(r'^Échec de ft_[A-Za-z0-9_]+\b', line):
+            continue
+        reproduction = next((n for n in range(index + 1, len(lines))
+                             if lines[n].startswith('Reproduire :')), None)
+        if reproduction is not None:
+            return '\n' + '\n'.join(lines[index:reproduction + 1])
+    return ''
+
+
+def explain(check, status, raw, details, module='libft', subject=None):
+    if subject is not None:
+        module = subject
+    printf = module in ('printf', 'printf-1.1')
+    archive = check.startswith('archive:')
     phase = check.removeprefix('archive:')
+    category, _, subcategory = phase.partition(':')
+    lib = 'libftprintf.a' if printf else 'libft.a'
+    header = 'ft_printf.h' if printf else 'libft.h'
     if status not in ('fail', 'blocked', 'unavailable'):
         return raw
+    if phase == 'memory:tool':
+        return raw
     if raw.startswith('Délai dépassé'):
-        return 'Délai dépassé. Vérifie la condition d’arrêt des boucles ou relance avec un --timeout plus élevé.'
-    if raw.startswith('SIG') and phase.startswith('allocation:'):
-        number = phase.partition(':')[2]
-        return (f'La simulation du malloc numéro {number} a interrompu le test par {raw.split()[0]}.\n'
+        return ('Délai dépassé. Vérifie la condition d’arrêt des boucles ou relance avec un --timeout plus élevé.'
+                + _reproduction_context(raw))
+    if raw.startswith('SIG') and category == 'allocation' and subcategory == 'baseline':
+        return 'Le banc témoin a été interrompu avant de valider la fonction.\n'+raw
+    if raw.startswith('SIG') and category == 'allocation':
+        return (f'La simulation du malloc numéro {subcategory} a interrompu le test par {raw.split()[0]}.\n'
                 'Le test prévoit de faire renvoyer NULL à cette allocation. Le plantage peut survenir avant de l’atteindre.\n'
                 'Piste : vérifie chaque pointeur alloué avant de le lire ou d’y écrire, puis libère les allocations précédentes si nécessaire.')
     if raw.startswith('SIG'):
-        return raw.splitlines()[0] + ' Le contrôle a été interrompu avant son terme.'
-    if phase == 'norm' and details:
+        return raw.splitlines()[0] + ' Le contrôle a été interrompu avant son terme.' + _reproduction_context(raw)
+    if category == 'norm' and details:
         for detail in details:
             rule, _, original = detail['message'].partition(': ')
             detail['message'] = NORM.get(rule, 'Norminette demande de vérifier cette ligne : '+original) + ' ['+rule+']'
         return '\n'.join(f"Ligne {d['line']}, colonne {d['column']} · {d['message']}" for d in details)
-    if phase in ('link','compile','prototype') or phase.startswith('allocation'):
+    if category in ('link', 'compile', 'prototype', 'allocation'):
         missing = re.findall(r"undefined reference to [`‘']([^'’]+)['’]", raw)
         if missing:
-            source = 'libft.a' if check.startswith('archive:') else 'les objets compilés'
+            source = lib if archive else 'les objets compilés'
             return ('Le test appelle un symbole introuvable dans '+source+' : '+', '.join(dict.fromkeys(missing))+
                     '. Vérifie sa définition, son nom et l’inclusion du fichier objet dans la bibliothèque.')
-    if phase == 'prototype':
+    if category == 'prototype':
         reason = next((line for line in raw.splitlines() if 'error:' in line), raw)
-        return 'Vérifie que libft.h déclare la fonction avec le type de retour et les paramètres du sujet.\n'+reason
-    if phase == 'compile' and details:
+        return f'Vérifie que {header} déclare la fonction avec le type de retour et les paramètres du sujet.\n'+reason
+    if category == 'allocation' and subcategory == 'baseline':
+        return 'Le banc témoin n’a pas pu être validé avant la simulation des pannes malloc.\n'+raw
+    if category == 'compile' and details:
         hints = {
             'implicit declaration': 'Déclare la fonction avec son prototype avant de l’appeler et inclus le bon header.',
             'undeclared': 'Le nom utilisé n’a pas été déclaré dans cette portée. Vérifie son orthographe et sa déclaration.',
@@ -56,15 +82,14 @@ def explain(check, status, raw, details):
         }
         for detail in details:
             original = detail['message']
-            hint = next((text for pattern,text in hints.items() if pattern in original),
+            hint = next((text for pattern, text in hints.items() if pattern in original),
                         'La compilation s’arrête sur cette ligne. Diagnostic du compilateur')
             detail['message'] = hint+' — '+original
         return '\n'.join(f"Ligne {d['line']}, colonne {d['column']} · {d['message']}" for d in details)
-    if phase == 'compile' or (phase == 'link' and 'error:' in raw):
+    if category == 'compile' or (category == 'link' and 'error:' in raw):
         reason = next((line for line in raw.splitlines() if 'error:' in line), raw)
         return 'Compilation impossible. Corrige le premier diagnostic puis relance.\n'+reason
-    if phase == 'memory' or phase.startswith('allocation'):
-        issues = []
+    if category == 'memory' or category == 'allocation':
         patterns = [
             (r'Invalid read of size (\d+)', 'Lecture de {} octet(s) à une adresse invalide. Vérifie les bornes et la durée de vie du bloc.'),
             (r'Invalid write of size (\d+)', 'Écriture de {} octet(s) à une adresse invalide. Vérifie la taille allouée et le dernier indice écrit.'),
@@ -75,18 +100,15 @@ def explain(check, status, raw, details):
             (r'(\d[\d,]*) bytes? in .*? (?:are|is) still reachable', '{} octet(s) restent alloués à la fin du test.'),
             (r'(\d[\d,]*) bytes? in .*? (?:are|is) possibly lost', 'Valgrind signale {} octet(s) potentiellement perdus.'),
         ]
+        issues = []
         boundary = re.search(r'is (\d+) bytes? (after|before) a block of size (\d+)', raw)
         if boundary:
             distance, side, size = boundary.groups()
-            if side == 'after':
-                issues.append(f'Bloc de {size} octets : accès à l’indice {int(size)+int(distance)}.')
-            else:
-                issues.append(f'Accès {distance} octet(s) avant le début du bloc de {size} octets.')
+            issues.append(f'Bloc de {size} octets : accès à l’indice {int(size)+int(distance)}.' if side == 'after'
+                          else f'Accès {distance} octet(s) avant le début du bloc de {size} octets.')
         for pattern, explanation in patterns:
             match = re.search(pattern, raw)
             if match:
-                # Only the access stack precedes Address. The stack after Address
-                # describes allocation/free and must not be blamed for the access.
                 stack = re.split(r'\bAddress\b|\n==\d+==\s*\n', raw[match.end():], maxsplit=1)[0]
                 frame = re.search(r'\b(ft_\w+\.c:\d+)\)', stack)
                 issues.append(explanation.format(*match.groups()) + (' ('+frame[1]+')' if frame else ''))
@@ -94,21 +116,20 @@ def explain(check, status, raw, details):
             return '\n'.join(issues)
         if 'valgrind:' in raw or raw.startswith('=='):
             return 'Le contrôle mémoire a signalé une anomalie. Consulte la première trace dans --verbose.\n'+raw
-    if phase.startswith('make:') or phase == 'commands':
-        error = next((line for line in raw.splitlines() if any(s in line for s in ('error:', 'No rule', 'cannot', 'Error ', 'Erreur '))),raw)
-        return 'La commande make '+(phase.partition(':')[2] or 'all')+' a échoué.\n'+error
-    if phase == 'link':
+    if category.startswith('make') or category == 'commands':
+        error = next((line for line in raw.splitlines() if any(s in line for s in ('error:', 'No rule', 'cannot', 'Error ', 'Erreur '))), raw)
+        target = subcategory if category == 'make' else (subcategory or 'all')
+        return 'La commande make '+(target or 'all')+' a échoué.\n'+error
+    if category == 'link':
         return 'Impossible de construire le programme de test avec la bibliothèque.\n'+raw
-    if phase == 'allocation' and status == 'unavailable':
+    if category == 'allocation' and status == 'unavailable':
         return 'Impossible de construire le test qui simule un échec de malloc.\n'+raw
-    if phase == 'archive':
-        return 'La bibliothèque attendue est libft.a à la racine. Vérifie que make la crée et que ar t libft.a liste les objets.\n'+raw
-    if phase == 'relink':
-        return 'Un second make sans modification doit réussir et laisser les objets et libft.a intacts.\n'+raw
-    if phase == 'symbols' and status == 'unavailable':
+    if category == 'archive':
+        return f'La bibliothèque attendue est {lib} à la racine. Vérifie que make la crée et que ar t {lib} liste les objets.\n'+raw
+    if category == 'relink':
+        return f'Un second make sans modification doit réussir et laisser les objets et {lib} intacts.\n'+raw
+    if category == 'symbols' and status == 'unavailable':
         return 'La moulinette ne peut pas inspecter les symboles de l’objet avec nm.\n'+raw
-    if phase == 'norm' and status == 'fail':
+    if category == 'norm' and status == 'fail':
         return 'Norminette a signalé un problème dans ce fichier. Consulte son diagnostic ci-dessous.\n'+raw
-    if phase == 'allocation:baseline':
-        return 'Le test témoin doit réussir avant la simulation des pannes malloc.\n'+raw
     return raw

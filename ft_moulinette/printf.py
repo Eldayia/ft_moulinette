@@ -7,6 +7,7 @@ from pathlib import Path
 from .audit import audit_build
 from .build import check_build, check_rebuilds
 from .diagnostics import locations
+from .explain import explain
 from .printf_cases import GROUPS, HARNESS
 
 
@@ -33,8 +34,16 @@ def test_printf(links, work, project, execute, add, memory, iterations, seed, ti
         return
     for group in GROUPS:
         code, out = execute([str(binary), group], work, timeout)
+        if code < 0 or code == 124:
+            context = (f'Groupe {group}, seed={seed % (2**32)}\n'
+                      f'Échec de ft_printf (groupe={group}, seed={seed}, iterations={iterations})\n'
+                      f'Reproduire : --project printf --seed {seed} --iterations {iterations} '
+                      f'--timeout {timeout}\n')
+            message = out.rstrip() + '\n' + context
+        else:
+            message = f'Groupe {group}, seed={seed % (2**32)}\n'+out
         add('ft_printf.h', prefix+'functional:'+group, 'fail' if code else 'pass',
-            f'Groupe {group}, seed={seed % (2**32)}\n'+out)
+            message)
         if memory and not code:
             code, out = execute(['valgrind', '--quiet', '--leak-check=full', '--show-leak-kinds=all',
                                  '--errors-for-leak-kinds=all', '--error-exitcode=99',
@@ -62,6 +71,10 @@ def run_printf(target, norm=True, memory=True, iterations=500, seed=42, timeout=
             if details:
                 row.update(file=details[0]['file'], line=details[0]['line'],
                            column=details[0]['column'], diagnostics=details)
+            explanation = explain(check, status, row['message'], details, module='printf')
+            if explanation != row['message']:
+                row['raw_message'] = row['message']
+                row['message'] = explanation
             rows.append(row)
 
         sources = sorted(p for p in root.rglob('*.c')

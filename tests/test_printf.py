@@ -53,9 +53,9 @@ class PrintfTests(unittest.TestCase):
             'libc; AI used for tests.\n# Algorithm\nDelegates to libc (test oracle only).\n')
         return root
 
-    def results(self, root, build=False, memory=False):
-        return run(root, norm=False, memory=memory, iterations=30, seed=123,
-                   timeout=5, build=build)
+    def results(self, root, build=False, memory=False, iterations=30, seed=123, timeout=5):
+        return run(root, norm=False, memory=memory, iterations=iterations, seed=seed,
+                   timeout=timeout, build=build)
 
     def test_reference_and_makefile_nested_sources(self):
         root = self.fixture(nested=True)
@@ -118,8 +118,12 @@ class PrintfTests(unittest.TestCase):
 
     def test_crash_isolated(self):
         body = REFERENCE.replace('    va_list ap;', 'if (strchr(format, \'s\')) abort();\n    va_list ap;')
-        rows = self.results(self.fixture(body))
-        self.assertEqual(next(r['status'] for r in rows if r['check'] == 'functional:s'), 'fail')
+        rows = self.results(self.fixture(body), iterations=7, seed=-11)
+        failed = next(r for r in rows if r['check'] == 'functional:s')
+        self.assertEqual(failed['status'], 'fail')
+        self.assertTrue(failed['message'].startswith('SIGABRT — arrêt du processus.'))
+        self.assertIn('Échec de ft_printf (groupe=s, seed=-11, iterations=7)', failed['message'])
+        self.assertIn('Reproduire : --project printf --seed -11 --iterations 7 --timeout 5', failed['message'])
         self.assertEqual(next(r['status'] for r in rows if r['check'] == 'functional:X'), 'pass')
 
     def test_header_and_presence(self):
@@ -152,9 +156,12 @@ class PrintfTests(unittest.TestCase):
     def test_timeout_isolated(self):
         body = REFERENCE.replace('    va_list ap;', 'if (strchr(format, \'s\')) {while (1) {}}\n    va_list ap;')
         root = self.fixture(body)
-        rows = run(root, norm=False, memory=False, build=False, iterations=2, timeout=1)
+        rows = run(root, norm=False, memory=False, build=False, iterations=3, seed=-9, timeout=1)
         row = next(r for r in rows if r['check'] == 'functional:s')
         self.assertEqual(row['status'], 'fail')
+        self.assertTrue(row['message'].startswith('Délai dépassé.'))
+        self.assertIn('Échec de ft_printf (groupe=s, seed=-9, iterations=3)', row['message'])
+        self.assertIn('Reproduire : --project printf --seed -9 --iterations 3 --timeout 1', row['message'])
         self.assertIn('Délai dépassé', row['message'])
         self.assertEqual(next(r['status'] for r in rows if r['check'] == 'functional:X'), 'pass')
 
@@ -191,7 +198,7 @@ class PrintfTests(unittest.TestCase):
         rows = self.results(self.fixture(body), memory=True)
         row = next(r for r in rows if r['check'] == 'memory:s')
         self.assertEqual(row['status'], 'fail', row)
-        self.assertIn('lost', row['message'])
+        self.assertIn('perdus', row['message'])
 
 
 if __name__ == '__main__':

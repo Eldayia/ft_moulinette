@@ -44,7 +44,7 @@ class OracleTests(unittest.TestCase):
     def test_reference_coverage(self):
         self.assertEqual(set(WRAPPERS), set(CASES))
 
-    def check(self, name, source, success):
+    def check(self, name, source, success, expected_code=None):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root/'libft.h').write_text(HEADER+';\n'.join(PROTOTYPES.values())+';\n')
@@ -52,10 +52,13 @@ class OracleTests(unittest.TestCase):
             code,out=execute(['cc','-Wall','-Wextra','-Werror',str(root/'test.c'),'-o',str(root/'test')],root)
             self.assertEqual(code,0,out)
             code,out=execute([str(root/'test')],root)
+            if expected_code is not None:
+                self.assertEqual(code,expected_code,out)
             self.assertEqual(code==0,success,out)
             if not success:
                 self.assertTrue(out.strip(), f'{name}: échec sans explication')
                 self.assertNotIn('Assertion `',out)
+            return out
     def test_every_function_explains_failure(self):
         for name, prototype in PROTOTYPES.items():
             with self.subTest(function=name):
@@ -71,6 +74,7 @@ class OracleTests(unittest.TestCase):
          'isalpha':'int ft_isalpha(int c){return isalpha(c)?2:0;}',
          'strrchr':'char *ft_strrchr(const char *s,int c){return (char *)strchr(s,c);}',
          'memset':'void *ft_memset(void *p,int c,size_t n){memset(p,c,n);return (char*)p+1;}',
+         'memcpy':'void *ft_memcpy(void *p,const void *s,size_t n){memcpy(p,s,n);return (char*)p+1;}',
          'calloc':'void *ft_calloc(size_t n,size_t z){if(!n || !z)return NULL;return calloc(n,z);}',
         }
         mutants.update({
@@ -81,6 +85,28 @@ class OracleTests(unittest.TestCase):
             'lstsize': REFERENCES['lstsize'].replace('return n;', 'return n+1;'),
             'lstlast': 't_list *ft_lstlast(t_list *p){return p;}',
             'lstiter': 'void ft_lstiter(t_list *p,void (*f)(void *)){if(p)f(p->content);}',
+            'split': REFERENCES['split'].replace('size_t start=i;while(i<len && s[i]!=c)i++;', 'size_t start=i;while(i<len && s[i]!=c)i++;if(count==0){continue;}'),
         })
         for name,source in mutants.items():
-            with self.subTest(function=name): self.check(name,source,False)
+            with self.subTest(function=name):
+                output = self.check(name,source,False,expected_code=1 if name=='split' else None)
+                if name == 'split':
+                    for label in ('Essai :', 'Attendu :', 'Obtenu :', 'Piste :'):
+                        self.assertIn(label, output)
+
+    def test_pointer_and_list_diagnostics_have_labels(self):
+        pointer = self.check(
+            'memcpy',
+            'void *ft_memcpy(void *p,const void *s,size_t n){memcpy(p,s,n);return (char*)p+1;}',
+            False,
+        )
+        for label in ('Essai :', 'Attendu :', 'Obtenu :', 'Piste :'):
+            self.assertIn(label, pointer)
+
+        missing_node = self.check(
+            'lstlast',
+            't_list *ft_lstlast(t_list *p){(void)p;return NULL;}',
+            False,
+        )
+        self.assertIn('Attendu :', missing_node)
+        self.assertIn('Obtenu :', missing_node)

@@ -2,6 +2,7 @@ import unittest
 from ft_moulinette.explain import explain
 from ft_moulinette.cases import CASES, PRELUDE, LSTMAP_FAILURE
 
+
 class FailureMessageTests(unittest.TestCase):
     def test_no_opaque_harness_assertions(self):
         for name, source in {**CASES, 'helpers': PRELUDE, 'malloc': LSTMAP_FAILURE}.items():
@@ -30,3 +31,49 @@ class FailureMessageTests(unittest.TestCase):
         message = explain('memory', 'fail', raw, [])
         self.assertIn('Lecture', message)
         self.assertNotIn('ft_substr.c:23', message)
+
+    def test_printf_module_uses_printf_archive_and_header(self):
+        self.assertIn('libftprintf.a', explain(
+            'archive:link', 'fail', "undefined reference to `ft_printf'", [], module='printf'))
+        self.assertIn('ft_printf.h', explain(
+            'prototype', 'fail', 'ft_printf.c:2: error: conflicting types', [], module='printf'))
+
+    def test_memory_group_is_explained_for_both_archives(self):
+        raw = '8 bytes in 1 blocks are definitely lost'
+        for check in ('memory:format_s', 'archive:memory:format_s'):
+            with self.subTest(check=check):
+                self.assertIn('Fuite', explain(check, 'fail', raw, []))
+
+    def test_reproduction_context_survives_signal_and_timeout(self):
+        raw = ('SIGSEGV\nÉchec de ft_strlen (seed=-17, iterations=4)\n'
+               'Reproduire : ft-moulinette --seed -17\n')
+        for failure in ('SIGSEGV', 'Délai dépassé'):
+            message = explain('functional:strlen', 'fail', failure + raw[7:], [])
+            self.assertIn('Échec de ft_strlen (seed=-17, iterations=4)', message)
+            self.assertIn('Reproduire : ft-moulinette --seed -17', message)
+
+    def test_malformed_function_context_never_raises(self):
+        for raw in ('Échec de ft_', 'Échec de ft_strlen', 'Échec de ft_ (seed=x)'):
+            with self.subTest(raw=raw):
+                self.assertIsInstance(explain('functional:strlen', 'fail', 'SIGSEGV\n'+raw, []), str)
+
+    def test_allocation_baseline_distinguishes_compile_block(self):
+        blocked = explain('allocation:baseline', 'blocked', 'compile failed', [])
+        failed = explain('allocation:baseline', 'fail', 'test returned nonzero', [])
+        self.assertIn('banc témoin', blocked)
+        self.assertIn('témoin', failed)
+        self.assertNotEqual(blocked, failed)
+        self.assertNotIn('compiler', blocked)
+
+    def test_allocation_baseline_signal_is_not_an_injected_failure(self):
+        message = explain('allocation:baseline', 'fail', 'SIGSEGV', [])
+        self.assertIn('banc témoin', message)
+        self.assertNotIn('malloc numéro baseline', message)
+
+    def test_make_target_and_memory_tool_messages(self):
+        for check, target in (('make:clean', 'clean'), ('make:re', 're')):
+            with self.subTest(check=check):
+                self.assertIn('make '+target, explain(check, 'fail', 'Error 1', []))
+        self.assertIn('make all', explain('commands', 'fail', 'No rule to make target all', []))
+        raw = 'Valgrind ne peut pas démarrer. Les contrôles mémoire n’ont pas été exécutés.'
+        self.assertEqual(explain('memory:tool', 'unavailable', raw, []), raw)

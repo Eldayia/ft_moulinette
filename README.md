@@ -1,11 +1,46 @@
 # ft-moulinette
 
+> **Repères** · Linux · Python 3.10+ · zéro dépendance Python à l’exécution · Libft 1.3 · Printf 1.1
+
 Moulinette locale en ligne de commande pour tester les projets **Libft 1.3** et **Printf 1.1** de 42. Elle compile le code C, exécute des tests fonctionnels, vérifie les prototypes et les symboles, contrôle le Makefile et peut lancer Valgrind et Norminette. Les résultats sont disponibles dans le terminal, en JSON et dans les éditeurs compatibles.
 
-Version du paquet Python : **0.3.0**. Les contrôles suivent les versions des sujets prises en charge par ce dépôt, avec la norme 4.1 comme référence ; ils ne remplacent pas la correction officielle ni une relecture du sujet applicable à ton cursus.
+*Tester, comprendre, corriger : une aide locale pour avancer sur ton projet.*
+
+Version du paquet Python : **0.3.0**. La norme 4.1 sert de référence.
+
+> **À retenir :** ft-moulinette n’est pas un outil officiel de 42 et ne certifie pas la conformité au sujet. Ses résultats complètent, sans remplacer, le sujet applicable et la correction officielle.
+
+## Démarrage rapide
+
+Depuis la racine du dépôt, sans installation :
+
+```sh
+python3 -m ft_moulinette /chemin/vers/mon-projet
+```
+
+Pour installer la commande `moulinette` et l’utiliser depuis n’importe quel dossier :
+
+```sh
+sh install.sh
+# Puis ouvre un nouveau terminal, ou exécute la commande `source`
+# affichée par l’installateur avant d’utiliser l’alias.
+moulinette /chemin/vers/mon-projet
+```
+
+La commande `moulinette` n’est disponible qu’après ce rechargement du shell.
+
+| Je veux… | Commande |
+| --- | --- |
+| Tester le dossier courant | `moulinette` |
+| Choisir explicitement le sujet | `moulinette /chemin/vers/projet --project libft` (ou `printf`) |
+| Tester un fichier en développement | `moulinette /chemin/vers/projet/ft_strlen.c` |
+| Voir les détails | `moulinette /chemin/vers/projet --verbose` |
+| Désactiver Valgrind | `moulinette /chemin/vers/projet --no-memory` |
+| Exporter un rapport | `moulinette /chemin/vers/projet --json` |
 
 ## Sommaire
 
+- [Démarrage rapide](#démarrage-rapide)
 - [Prérequis](#prérequis)
 - [Installation](#installation)
 - [Utilisation](#utilisation)
@@ -32,7 +67,7 @@ Le fonctionnement vise **Linux**, avec des outils compatibles GNU, notamment pou
 | Norminette | Optionnel | Contrôle de norme des fichiers C et headers |
 | `tar` | Pour `package.sh` et l’extraction | Distribution sous forme d’archive |
 
-Le moteur Python n’a pas de dépendance tierce à l’exécution. Valgrind et Norminette doivent être accessibles dans le `PATH` pour être utilisés. Leur absence est signalée comme `unavailable` et entraîne un code de sortie 1, sauf si le contrôle concerné est explicitement désactivé.
+Le moteur Python n’a pas de dépendance tierce à l’exécution. Valgrind et Norminette doivent être accessibles et utilisables dans le `PATH` pour être utilisés. Un outil inutilisable ou un contrôle impossible à observer est signalé `unavailable` et entraîne un code de sortie 1, sauf si le contrôle concerné est explicitement désactivé.
 
 Vérifier les outils disponibles :
 
@@ -84,7 +119,8 @@ Le lanceur du dépôt fonctionne aussi depuis un autre dossier :
 /chemin/vers/ft_moulinette/bin/ft-moulinette /chemin/vers/libft
 ```
 
-### Installation avec pip dans un environnement virtuel
+<details>
+<summary>Alternative : installer avec pip dans un environnement virtuel</summary>
 
 Cette méthode nécessite les composants `venv` et `pip` de Python, ainsi que le backend de construction setuptools. Selon l’environnement, pip peut télécharger les dépendances de construction.
 
@@ -96,6 +132,8 @@ python3 -m venv .venv
 ```
 
 Le mode `-e` utilise directement les sources du dépôt. Il faut donc conserver ce dossier. Cette méthode expose la commande `ft-moulinette` dans l’environnement virtuel ; elle ne crée pas l’alias `moulinette`.
+
+</details>
 
 ## Utilisation
 
@@ -164,6 +202,8 @@ Les désactivations explicites sont signalées par `skip`. `--no-build` désacti
 ## Options
 
 Syntaxe : `ft-moulinette [cible] [options]`.
+
+`ft-moulinette --help` présente les options avec descriptions, valeurs par défaut, exemples et indications pour les paramètres invalides.
 
 | Option | Défaut | Effet |
 | --- | --- | --- |
@@ -249,9 +289,9 @@ Les compilations et le Makefile s’exécutent principalement dans une copie tem
 | `pass` | Contrôle exécuté et réussi |
 | `fail` | Erreur détectée |
 | `missing` | Fichier attendu absent |
-| `blocked` | Contrôle impossible à exécuter, par exemple à cause d’une compilation ou liaison impossible |
-| `unavailable` | Outil absent, inutilisable ou contrôle non observable |
-| `skip` | Contrôle désactivé ou non applicable |
+| `blocked` | Contrôle bloqué par une étape préalable impossible, par exemple une compilation ou liaison qui échoue |
+| `unavailable` | Outil absent ou inutilisable, ou contrôle impossible à observer |
+| `skip` | Contrôle désactivé ou non applicable à la cible |
 
 | Code de sortie | Signification |
 | --- | --- |
@@ -260,6 +300,25 @@ Les compilations et le Makefile s’exécutent principalement dans une copie tem
 | `2` | Erreur d’arguments, cible invalide ou erreur remontée à l’analyseur de commande |
 
 Le rapport texte regroupe les problèmes. `--verbose` affiche les contrôles individuels et leurs journaux. Les diagnostics du compilateur et de Norminette peuvent fournir les lignes et colonnes, remappées vers les fichiers originaux.
+
+Pour diagnostiquer un échec, commence par la **compilation et la liaison**, puis examine le **résultat fonctionnel** ; termine par les contrôles **mémoire, norme et Makefile**. Un contrôle `blocked` peut empêcher les étapes suivantes.
+
+Exemple pédagogique, entièrement illustratif : un cas fonctionnel peut expliquer une erreur ainsi. Les textes et détails affichés varient selon le test et le rapport ; ce tableau n’est pas un format de sortie garanti.
+
+| Étape | Exemple |
+| --- | --- |
+| **Essai** | `ft_memset(dst + 1, 511, 8)` |
+| **Attendu** | Le pointeur de destination initial (`dst + 1`) |
+| **Obtenu** | `dst + 2` |
+| **Piste** | Renvoyer le pointeur de destination sans décalage. |
+
+Pour reproduire un crash ou timeout, relance sur **la même cible** avec la graine et les itérations données par le diagnostic. Exemple de forme de commande :
+
+```sh
+moulinette /chemin/vers/libft/ft_strlen.c --seed 123 --iterations 500
+```
+
+Les reformulations pédagogiques peuvent conserver le message brut (`raw_message`) dans le rapport JSON. Les résultats mémoire correspondants aux sources et à l’archive sont regroupés dans le rapport ; les diagnostics de prototype précisent le header concerné. L’étendue des explications dépend du contrôle et du diagnostic disponibles.
 
 Le JSON contient :
 
@@ -292,7 +351,7 @@ require('ft_moulinette').setup({
 - `:Moulinette /chemin/vers/libft` : teste la cible, ou le dossier courant sans argument.
 - `:MoulinetteFile` : teste le fichier ouvert.
 
-Les buffers sont sauvegardés et les problèmes alimentent la quickfix. Le module utilise `vim.system`.
+Les buffers nommés sont sauvegardés et les problèmes alimentent la quickfix avec des gravités adaptées au statut ; un buffer sans nom est signalé au lieu d’être testé. Le module utilise `vim.system`.
 
 ### VSCode 1.85 ou supérieur
 
@@ -395,6 +454,6 @@ node --check integrations/vscode/extension.js
 sh -n install.sh package.sh
 ```
 
-La suite utilise `unittest`, compile des programmes C temporaires et couvre notamment les 43 fonctions Libft, les douze groupes Printf, les implémentations de référence, les mutations incorrectes, les diagnostics, le JSON, les archives et les reconstructions Makefile. Les tests mémoire concernés sont ignorés si Valgrind est absent. S’il est présent mais ne démarre pas, certains tests sont ignorés et le test mémoire Printf peut échouer ; le dernier résultat local est détaillé dans `AGENT.md`. Node.js n’est nécessaire ici que pour vérifier la syntaxe de l’extension VSCode.
+La suite utilise `unittest`, compile des programmes C temporaires et couvre notamment Libft, les groupes Printf, les références, les mutations, les diagnostics, le JSON, les archives et les reconstructions Makefile. **Validation finale du 26 novembre 2026 :** 62 tests réussis, 0 échec, 0 ignoré, en 56,843 s ; la sélection Printf a exécuté 13 tests réussis en 21,625 s et figure aussi dans la suite complète. `node --check integrations/vscode/extension.js`, `sh -n install.sh package.sh` et `valgrind --quiet /bin/true` ont également réussi ; les tests réels de fuite et de dépassement mémoire ont passé. Python 3.10 n’a pas été exécuté (Python 3.14 était disponible). Seul un smoke test Neovim headless est validé ; les interfaces graphiques Neovim, VSCode et CLion ne l’ont pas été. Aucun artefact ou plugin n’a été reconstruit. Voir [AGENT.md](AGENT.md) pour les contrats et détails techniques.
 
 Les archives générées, environnements virtuels, caches et journaux sont des artefacts locaux ignorés par Git. Leur présence ne garantit pas qu’ils correspondent aux dernières sources.

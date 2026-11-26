@@ -47,6 +47,7 @@ def render(rows, target, verbose=False, subject='libft'):
         return f'\033[{codes}m{text}\033[0m' if styled else text
 
     name = 'Printf' if subject == 'printf' else 'Libft'
+    archive_name = 'libftprintf.a' if subject == 'printf' else 'libft.a'
     title = name if target.name.lower() == name.lower() else f'{name} · {target.name}'
     lines = [style(title, '1;36'), '─' * min(width, 48)]
     problems = defaultdict(dict)
@@ -66,7 +67,7 @@ def render(rows, target, verbose=False, subject='libft'):
         assertion = re.search(r"Assertion `(.+?)' failed", message)
         if check == 'memory:tool':
             message = message.splitlines()[0]
-        elif check.removeprefix('archive:') == 'memory' and (write := re.search(
+        elif check.removeprefix('archive:').partition(':')[0] == 'memory' and (write := re.search(
                 r'Invalid write of size (\d+)\n([^\n]*)\n(?:(?![^\n]*Invalid )[^\n]*\n)*?[^\n]*?is 0 bytes after a block of size (\d+)', message)):
             size = int(write.group(3))
             location = re.search(r'\(([^()]+:\d+)\)', write.group(2))
@@ -75,7 +76,7 @@ def render(rows, target, verbose=False, subject='libft'):
                        f'Obtenu : écriture de {write.group(1)} octet(s) à l’indice {size}, juste après le bloc.')
             if size:
                 message += f'\nPiste : le dernier indice valide est {size - 1}.'
-        elif (check.removeprefix('archive:') == 'memory'
+        elif (check.removeprefix('archive:').partition(':')[0] == 'memory'
               and 'Conditional jump or move depends on uninitialised value(s)' in message):
             stack = message.split('Conditional jump or move depends on uninitialised value(s)', 1)[1].split('\n', 2)
             location = re.search(r'\(([^()]+:\d+)\)', stack[1]) if len(stack) > 1 else None
@@ -84,6 +85,10 @@ def render(rows, target, verbose=False, subject='libft'):
             if file.name == 'ft_calloc.c':
                 message += '\nPiste : initialise les n × size octets du bloc sans tester leur contenu.'
             message += '\nRapport Valgrind complet : --verbose'
+        elif (check.removeprefix('archive:').partition(':')[0] == 'memory'
+              and re.search(r'\d[\d,]* bytes? in .*? (?:are|is) definitely lost', message)):
+            match = re.search(r'(\d[\d,]*) bytes? in .*? (?:are|is) definitely lost', message)
+            message = f'Fuite de mémoire : {match.group(1)} octet(s) définitivement perdus.\nRapport Valgrind complet : --verbose'
         elif assertion:
             message = 'Le programme a interrompu le test sur une assertion. Vérifie la condition dans --verbose.'
         elif check == 'make:fclean' and 'No such file or directory' in message and 'rm:' in message:
@@ -91,7 +96,10 @@ def render(rows, target, verbose=False, subject='libft'):
         elif check == 'relink' and row.get('raw_message', message).lstrip().startswith('ar '):
             message = 'Après un premier build, un second make relance ar sans changement de source.\nFais dépendre all de $(NAME), place la commande ar dans la règle $(NAME): $(OBJS) et retire $(NAME) des cibles .PHONY.'
         elif check.startswith('rebuild:'):
-            message = 'La modification de ' + check.split(':', 1)[1] + ' n’a pas entraîné la reconstruction attendue.\nVérifie les prérequis des objets qui utilisent ce fichier (par exemple %.o: %.c libft.h). Voir --verbose pour la sortie de make.'
+            header = 'ft_printf.h' if subject == 'printf' else 'libft.h'
+            message = ('La modification de ' + check.split(':', 1)[1] +
+                       ' n’a pas entraîné la reconstruction attendue.\nVérifie les prérequis des objets qui utilisent ce fichier (par exemple %.o: %.c ' +
+                       header + '). Voir --verbose pour la sortie de make.')
         elif row.get('diagnostics'):
             message = '\n'.join(f"Ligne {d['line']}, colonne {d['column']} · {d['message']}" for d in row['diagnostics'])
         key = (status, check.removeprefix('archive:'), message)
@@ -105,7 +113,8 @@ def render(rows, target, verbose=False, subject='libft'):
         for file, entries in problems.items():
             lines.extend(['', style(f'▸ {file}' if str(file) != '.' else '▸ Environnement de test', '1')])
             for (status, check, message), checks in entries.items():
-                context = ' · sources et libft.a' if check in checks and 'archive:'+check in checks else (' · libft.a' if checks[0].startswith('archive:') else '')
+                context = (f' · sources et {archive_name}' if check in checks and 'archive:'+check in checks
+                           else (f' · {archive_name}' if checks[0].startswith('archive:') else ''))
                 label = check_label(check)
                 lines.append('  '+style(f'{label}{context}' if status == 'fail' else f'{labels[status][0]} · {label}{context}', '3'))
                 for part in (message.splitlines() or ['Consulter le rapport détaillé.'])[:5]:

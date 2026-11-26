@@ -2,7 +2,7 @@
 
 Ce document décrit le fonctionnement, les conventions et l’état du dépôt pour permettre à un autre agent de reprendre le travail. Il doit être lu avec [README.md](README.md), qui reste le guide d’installation et d’utilisation.
 
-**État relevé le 25 novembre 2026.** Les constats ci-dessous proviennent du code et des vérifications locales ; les pistes de travail ne sont pas des fonctionnalités déjà livrées.
+**Validation finale : 26 novembre 2026.** Cette exécution inclut les quatre finitions mineures des bancs/tests de mutation.
 
 Le nom `AGENT.md` est volontaire. Il ne faut pas supposer que les outils qui découvrent automatiquement `AGENTS.md` chargeront ce fichier : le référencer explicitement dans leur contexte si nécessaire.
 
@@ -45,11 +45,13 @@ Les projets C et leurs Makefiles exécutent du code avec les droits de l’utili
 | `ft_moulinette/build.py` | Règles Makefile, état des fichiers et reconstructions après modification |
 | `ft_moulinette/audit.py` | Interception via PATH des outils de compilation et d’archivage |
 | `ft_moulinette/diagnostics.py` | Extraction des lignes/colonnes et remappage des chemins temporaires |
-| `ft_moulinette/explain.py` | Reformulation pédagogique des échecs Libft |
-| `ft_moulinette/report.py` | Rapport texte compact et mode détaillé |
+| `ft_moulinette/explain.py` | Reformulation pédagogique des diagnostics Libft et Printf, en préservant le message brut |
+| `ft_moulinette/report.py` | Rapport texte compact/détaillé, regroupement des résultats de mémoire par archive et diagnostic |
+| `tests/test_cli.py` | Contrats de l’aide CLI, options, valeurs par défaut, codes de sortie et JSON |
+| `tests/test_reproduction.py` | Contexte reproductible attaché aux crashes et timeouts fonctionnels |
 | `install.sh` | Installation locale et bloc d’alias Bash/Zsh |
 | `package.sh` | Archive de distribution dans `dist/` |
-| `integrations/neovim/` | Module Lua, commandes projet/fichier et quickfix |
+| `integrations/neovim/` | Module Lua, commandes projet/fichier, quickfix à gravité adaptée et garde sur les buffers sans nom |
 | `integrations/vscode/` | Extension JavaScript, diagnostics, Output et empaquetage VSIX local |
 | `integrations/clion/` | Plugin Java, build local avec SDK installé, alternative Gradle et guide dédié |
 | `tests/` | Tests unittest, références C, mutations et fixtures temporaires |
@@ -92,6 +94,8 @@ Invariants du sujet encodé :
 
 Les objets compilés indépendamment et la véritable `libft.a` font l’objet de parcours de tests distincts. Ne pas substituer les objets individuels à l’archive pour masquer un Makefile défectueux.
 
+Les diagnostics fonctionnels de crash ou timeout Libft et Printf invitent à relancer sur la même cible et indiquent la graine, le nombre d’itérations et les options de reproduction. `tests/test_reproduction.py` vérifie ce contexte sur des fixtures de confiance.
+
 ### Printf
 
 `project_root()` remonte au Makefile parent le plus proche pour une cible fichier. Toutes les sources C non cachées de l’arborescence sont prises en compte ; les dossiers de headers sont ajoutés aux chemins d’inclusion.
@@ -100,7 +104,7 @@ Même en mode fichier, le module teste l’ensemble de `ft_printf` ; seule la po
 
 La sortie est binaire : préserver les NUL de `%c` et la comparaison du nombre d’octets retourné. Les douze groupes s’exécutent séparément : une erreur doit arrêter son groupe, tout en laissant les autres s’exécuter. Les appels internes définis dans le projet sont admis ; ne pas transposer l’interdiction des auxiliaires non `static` de Libft à Printf.
 
-Les formats invalides, bonus, flags/largeurs/précisions, format NULL, `%s` NULL, erreurs d’écriture et pannes malloc restent hors du périmètre courant.
+Les erreurs fonctionnelles Printf sont reformulées pédagogiquement tout en conservant la sortie brute. Les résultats de mémoire des groupes sont regroupés par diagnostic et distinguent sources et archive ; les problèmes de prototypes nomment le header attendu. Cela n’étend pas le périmètre des formats invalides, bonus, flags/largeurs/précisions, format NULL, `%s` NULL, erreurs d’écriture ou pannes malloc, qui restent hors périmètre.
 
 ### Processus et Makefile
 
@@ -154,41 +158,43 @@ python3 -m unittest discover -s tests -p 'test_install.py' -v
 | `test_build_audit.py`, `test_regressions.py` | Flags manquants, archive vide, nettoyage sans effet, globales static, mémoire et nettoyage de lstmap |
 | `test_printf.py` | Douze groupes, sources imbriquées, JSON, archive, NUL, retours, mutations, crashes/timeouts et fuite |
 | `test_diagnostics.py`, `test_failure_messages.py`, `test_report.py` | Emplacements, messages utiles, présentation et distinction des problèmes |
+| `test_cli.py` | Aide CLI, options, valeurs par défaut, erreurs de paramètres, codes de sortie et JSON |
+| `test_reproduction.py` | Présence des paramètres de reproduction pour crashes et timeouts fonctionnels |
+| `test_oracles.py` | Cas pédagogiques ciblés, notamment pointeurs, `atoi` et listes, et rejet de mutations |
 | `test_install.py` | Installation/mise à jour, alias, chemins complexes et autonomie après suppression des sources |
 | `test_reviewed.py` | Compatibilité de l’option masquée, sans effacement des erreurs ni persistance |
 
 Les tests d’installation utilisent des dossiers personnels temporaires. Ne pas lancer `install.sh` sur la configuration réelle de l’utilisateur pour valider une modification de documentation.
 
-### Dernière validation observée : 25 novembre 2026
+L’aide CLI présente les descriptions des options, leurs valeurs par défaut, des exemples et des erreurs de paramètres. `tests/test_cli.py` vérifie ces contrats, sans exposer l’option masquée `--reviewed`.
 
-- `python3 -m unittest discover -s tests -v` : **43 tests exécutés, 40 réussis, 1 échec, 2 ignorés**, en environ 69 secondes.
-- Échec : `test_printf.PrintfTests.test_memory_reference_and_leak`, assertion `1 != 12`. Le moteur produit un résultat `memory:tool` indisponible au lieu des douze résultats mémoire attendus, car Valgrind échoue au démarrage.
-- Cause observée avec `valgrind --quiet /bin/true` : redirection obligatoire de `memcmp` introuvable dans `ld-linux-x86-64.so.2`. Valgrind mentionne des symboles de débogage glibc manquants comme cause possible. Aucun paquet système n’a été installé pendant ce travail.
-- Les deux tests mémoire de régression sont ignorés parce qu’ils vérifient aussi que Valgrind démarre. Le test mémoire Printf ne vérifie actuellement que la présence de l’exécutable avant de s’exécuter.
-- `node --check integrations/vscode/extension.js` : réussi.
-- `sh -n install.sh package.sh` : réussi.
-- Chargement et interactions graphiques Neovim/VSCode/CLion : non vérifiés pendant ce travail. Plugins et archive de distribution non reconstruits.
+### Validation finale : 26 novembre 2026
 
-Ce résultat documente un environnement où Valgrind est installé mais inutilisable ; il ne valide pas les contrôles mémoire. Lors d’une nouvelle intervention, relancer les vérifications nécessaires et remplacer ce bilan si de nouvelles preuves sont disponibles.
+- `python3 -m unittest discover -s tests -v` : **62 tests réussis, 0 échec, 0 ignoré, en 56,843 s**.
+- `python3 -m unittest discover -s tests -p 'test_printf.py' -v` : **13 tests réussis, en 21,625 s** ; ces tests sont également inclus dans la suite complète.
+- `node --check integrations/vscode/extension.js`, `sh -n install.sh package.sh`, `git diff --check` et `valgrind --quiet /bin/true` : réussis (Valgrind retourne 0).
+- Les tests réels de fuite et de dépassement mémoire ont réussi.
+- Python 3.10 n’a pas été exécuté dans cet environnement ; l’interpréteur disponible était Python 3.14.
+- Seul un smoke test Neovim headless a été validé ; les interfaces graphiques de Neovim, VSCode et CLion n’ont pas été validées. Les archives et plugins n’ont pas été reconstruits.
+
+**Historique compact :** la référence initiale du 26 novembre était de 43 tests réussis, aucun ignoré ; Valgrind démarrait et les tests mémoire réels passaient. Le bilan antérieur du 25 novembre où Valgrind était inutilisable est obsolète.
 
 ## 7. Avancement et prochaines étapes possibles
 
 | Domaine | État du code | Limite ou travail restant |
 | --- | --- | --- |
-| CLI, texte et JSON | Implémentés | Maintenir les contrats consommés par les éditeurs |
+| CLI, texte et JSON | Aide descriptive, exemples, rapports et diagnostics pédagogiques présents | Maintenir les contrats consommés par les éditeurs |
 | Libft 43 fonctions | Bancs, prototypes, allocations et archive implémentés | La suite finie ne couvre pas tous les programmes possibles |
-| Printf 12 groupes | Tests binaires, libc, archive et isolation implémentés | Hors périmètre détaillé plus haut ; mémoire non validée dans cet environnement |
+| Printf 12 groupes | Tests binaires, libc, archive et isolation implémentés | Hors périmètre détaillé plus haut |
 | Makefile | Règles, effets, flags, relink et reconstructions implémentés | Audit PATH contournable par chemins absolus ou outils différents |
 | Installation locale | Script et test d’installation présents ; test passé | Bash/Zsh pour les alias ; intégrations conservées séparément |
-| Éditeurs | Intégrations et scripts de build présents | Validation graphique à effectuer dans chaque éditeur |
+| Éditeurs | Intégrations et scripts de build présents ; smoke test Neovim headless validé | Réception graphique à effectuer dans Neovim, VSCode et CLion |
 | Documentation | README et présent guide rédigés | Actualiser au fil des changements réels |
 
 Pistes de travail, à entreprendre seulement si elles correspondent à une demande :
 
-1. Valider la suite dans un environnement où Valgrind démarre, puis vérifier les contrôles de fuite et de dépassement mémoire.
-2. Harmoniser la condition de disponibilité du test mémoire Printf avec les tests de régression, tout en conservant un vrai test des douze groupes lorsque Valgrind fonctionne.
-3. Effectuer une réception graphique des trois intégrations : projet incomplet, fichier seul, erreur de compilation, correction et relance.
-4. Clarifier et harmoniser les versions et la génération des livrables avant une nouvelle distribution.
-5. Étendre les bancs à partir de régressions démontrées ou de nouvelles versions de sujet, avec des attentes explicites et des tests de référence.
+1. Effectuer une réception graphique des trois intégrations : projet incomplet, fichier seul, erreur de compilation, correction et relance.
+2. Clarifier et harmoniser les versions et la génération des livrables avant une nouvelle distribution.
+3. Étendre les bancs à partir de régressions démontrées ou de nouvelles versions de sujet, avec des attentes explicites et des tests de référence.
 
 Ne pas déclarer ces étapes terminées sans preuve. Ne pas élargir implicitement le périmètre à d’autres projets 42 ou à une plateforme supplémentaire.

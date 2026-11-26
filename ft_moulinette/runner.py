@@ -17,6 +17,11 @@ def test_function(name,file,links,work,project,execute,add,memory,iterations,see
     if code:
         add(file,prefix+'link','blocked',out); return
     code,out=execute([str(binary)],work,timeout)
+    if code < 0 or code == 124:
+        out += ('' if out.endswith('\n') else '\n')
+        out += (f'Échec de ft_{name} (seed={seed}, iterations={iterations}). '
+                'Relancer sur la même cible.\n'
+                f'Reproduire : --seed {seed} --iterations {iterations}\n')
     add(file,prefix+'functional','fail' if code else 'pass',out or f'Assertions réussies (seed={seed})')
     if memory and not code:
         if shutil.which('valgrind'):
