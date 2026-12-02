@@ -10,6 +10,14 @@ from ft_moulinette import __main__ as cli
 
 
 class CliTests(unittest.TestCase):
+    def setUp(self):
+        # Neutralise le hook de controle de mise a jour : la suite CLI reste
+        # hors-ligne et n'ecrit jamais dans le vrai ~/.cache, meme depuis un terminal.
+        # Le mock est conserve pour verifier les arguments transmis par main().
+        patcher = patch('ft_moulinette.update.maybe_notify')
+        self.maybe_notify = patcher.start()
+        self.addCleanup(patcher.stop)
+
     def get_help(self):
         result = subprocess.run(
             [sys.executable, '-m', 'ft_moulinette', '--help'],
@@ -53,6 +61,10 @@ class CliTests(unittest.TestCase):
         run.assert_not_called()
         detect.assert_not_called()
 
+    def test_help_documents_no_update_option(self):
+        # L'option qui coupe le controle de mise a jour doit etre publique.
+        self.assertIn('--no-update', self.get_help())
+
     def test_defaults_and_flags_passed_to_runner(self):
         code, _, run, _ = self.invoke(['.'])
         self.assertEqual(code, 0)
@@ -64,6 +76,25 @@ class CliTests(unittest.TestCase):
         ])
         self.assertEqual(code, 0)
         run.assert_called_once_with('src/ft_strlen.c', False, False, 7, 19, 3, False, 'libft')
+
+    def test_maybe_notify_called_once_with_default_flags(self):
+        code, _, _, _ = self.invoke(['.'])
+        self.assertEqual(code, 0)
+        self.maybe_notify.assert_called_once_with(disabled=False, json_mode=False)
+
+    def test_maybe_notify_sees_json_mode_and_json_output_stays_valid(self):
+        rows = [dict(file='a.c', line=1, column=1, check='compile', status='pass', message='ok')]
+        code, output, _, _ = self.invoke(['.', '--json'], rows)
+        self.assertEqual(code, 0)
+        self.maybe_notify.assert_called_once_with(disabled=False, json_mode=True)
+        data = json.loads(output)
+        self.assertEqual(data['schema_version'], 1)
+        self.assertEqual(data['results'], rows)
+
+    def test_no_update_flag_disables_notify(self):
+        code, _, _, _ = self.invoke(['.', '--no-update'])
+        self.assertEqual(code, 0)
+        self.maybe_notify.assert_called_once_with(disabled=True, json_mode=False)
 
     def test_nonpositive_numeric_values_exit_2_without_running(self):
         for option, value in (('--iterations', '0'), ('--iterations', '-2'),

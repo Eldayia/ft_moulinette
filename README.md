@@ -214,6 +214,7 @@ Syntaxe : `ft-moulinette [cible] [options]`.
 | `--no-norm` | Norme activée | Désactive Norminette |
 | `--no-memory` | Mémoire activée | Désactive Valgrind ; conserve les tests d’échec malloc de Libft |
 | `--no-build` | Makefile activé | Désactive les contrôles Makefile et les tests contre son archive |
+| `--no-update` | Contrôle activé | Désactive la vérification de nouvelle version au démarrage |
 | `--iterations N` | `500` | Nombre d’itérations des boucles pseudo-aléatoires, entier positif |
 | `--seed N` | `42` | Graine pseudo-aléatoire, normalisée sur 32 bits |
 | `--timeout SECONDES` | `15` | Délai par commande ou exécution, entier positif |
@@ -419,6 +420,10 @@ sh install.sh
 ```
 
 Le script recopie les sources et remplace le bloc d’alias sans le dupliquer. Avec pip en mode éditable, les modifications Python du dépôt sont directement utilisées ; relance l’installation pip si les métadonnées changent.
+
+Au démarrage, `ft-moulinette` vérifie si la branche `main` du dépôt GitHub contient des commits plus récents que la version locale. Le commit local provient du checkout Git (`git rev-parse HEAD`) ou du fichier `COMMIT` écrit par `install.sh`, et la comparaison passe par l’API GitHub : un statut « behind » signale une mise à jour disponible. La notification est alors écrite sur stderr avec la commande de mise à jour, mais uniquement si stderr est un terminal (`sys.stderr.isatty()`) : en cron, en CI ou avec stderr redirigé, le contrôle au démarrage est ignoré et aucune notification n’apparaît même si une mise à jour existe. La sortie standard, le rapport, le mode `--json`, les intégrations éditeur et le code de sortie ne changent pas.
+
+Le contrôle est mis en cache 24 heures dans `$XDG_CACHE_HOME/ft-moulinette/update-check.json` (par défaut `~/.cache/ft-moulinette/`), y compris en cas d’échec réseau : au plus une requête par jour, aucun message en cas d’échec, et le fonctionnement hors ligne est préservé. Pour désactiver ce contrôle, utilise `--no-update` ou définis `FT_MOULINETTE_NO_UPDATE_CHECK` à une valeur non vide.
 
 ### Partager une archive
 

@@ -125,6 +125,8 @@ Le module GNL 1.3 attend à la racine `get_next_line.c`, `get_next_line_utils.c`
 
 Préserver le comportement sans réseau, la gestion des chemins contenant espaces/apostrophes, le respect de `$ZDOTDIR`, la conservation des configurations shell existantes et l’idempotence du bloc d’alias. L’installateur ne copie ni les tests ni les intégrations.
 
+Exception encadrée à ce contrat : le contrôle de mise à jour (`ft_moulinette/update.py`) effectue au démarrage une requête réseau optionnelle, comparant le commit local à la branche `main` du dépôt via l’API GitHub. Ce contrôle est mis en cache 24 heures dans `$XDG_CACHE_HOME/ft-moulinette/update-check.json`, reste silencieux en cas d’échec réseau et se désactive via `--no-update` ou `FT_MOULINETTE_NO_UPDATE_CHECK` définie à une valeur non vide ; il n’affecte jamais les codes de sortie ni la sortie standard, la notification éventuelle étant écrite sur stderr.
+
 `package.sh` inclut les intégrations, mais pas les tests ni ce guide. Il peut inclure les builds d’intégrations déjà présents : inspecter leur fraîcheur avant une livraison. Ne pas supposer qu’une archive existante est à jour.
 
 Commandes de fabrication, uniquement si la tâche le nécessite :

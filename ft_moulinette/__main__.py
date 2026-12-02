@@ -4,6 +4,7 @@ from collections import Counter
 from pathlib import Path
 from .engine import run, detect_project
 from .report import render
+from . import update
 
 
 def main():
@@ -36,6 +37,9 @@ Exemples :
   # Désactiver Norminette
   ft-moulinette /chemin/vers/projet --no-norm
 
+  # Désactiver le contrôle de mise à jour au démarrage
+  ft-moulinette /chemin/vers/projet --no-update
+
   # Reproduire un échec avec itérations et graine
   ft-moulinette /chemin/vers/projet --iterations 500 --seed 42
 
@@ -62,6 +66,8 @@ Exemples :
                    help='Désactiver Valgrind ; conserver les scénarios d’échec malloc de Libft.')
     p.add_argument('--no-build', action='store_true',
                    help='Désactiver les contrôles Makefile/archive (compilation et tests conservés).')
+    p.add_argument('--no-update', action='store_true',
+                   help='Désactiver le contrôle de mise à jour au démarrage.')
     p.add_argument('--iterations', type=int, default=500,
                     help='Nombre de boucles pseudo-aléatoires des tests fonctionnels, pas le nombre total de tests (par défaut : 500).')
     p.add_argument('--seed', type=int, default=42,
@@ -108,6 +114,7 @@ Exemples :
         ))
     else:
         print(render(rows, args.target, args.verbose, subject))
+    update.maybe_notify(disabled=args.no_update, json_mode=args.json)
     return 1 if any(r['status'] in ('fail', 'missing', 'blocked', 'unavailable') for r in rows) else 0
 
 if __name__=='__main__': raise SystemExit(main())

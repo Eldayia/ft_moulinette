@@ -12,6 +12,7 @@ from pathlib import Path
 import re
 import shlex
 import shutil
+import subprocess
 import sys
 
 
@@ -61,6 +62,17 @@ def install():
         src, dst = source / name, destination / name
         if src.resolve() != dst.resolve():
             shutil.copy2(src, dst)
+    # SHA des sources installées, lu par le contrôle de mise à jour. Sans git ou hors dépôt :
+    # rien n'est écrit et l'installation continue.
+    try:
+        if (source / '.git').exists():
+            revision = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=source, capture_output=True,
+                                      text=True, timeout=10)
+            sha = revision.stdout.strip()
+            if revision.returncode == 0 and sha:
+                (destination / 'COMMIT').write_text(sha + '\n', encoding='utf-8')
+    except (OSError, subprocess.SubprocessError):
+        pass
     bindir.mkdir(parents=True, exist_ok=True)
     executable.write_text('#!/bin/sh\nexec ' + shlex.quote(sys.executable) + ' '
                           + shlex.quote(str(launcher)) + ' "$@"\n')
