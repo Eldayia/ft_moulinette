@@ -42,7 +42,7 @@ Les projets C et leurs Makefiles exécutent du code avec les droits de l’utili
 | `ft_moulinette/runner.py` | Construction/exécution d’un banc Libft, Valgrind et pannes malloc |
 | `ft_moulinette/printf.py` | Racine Printf, découverte récursive, compilation et orchestration des groupes |
 | `ft_moulinette/gnl.py` | Découverte Get Next Line 1.3, compilation et banc fonctionnel |
-| `ft_moulinette/printf_cases.py` | Douze groupes et banc C de comparaison avec `snprintf` |
+| `ft_moulinette/printf_cases.py` | Treize groupes et banc C de comparaison avec `snprintf` |
 | `ft_moulinette/build.py` | Règles Makefile, état des fichiers et reconstructions après modification |
 | `ft_moulinette/audit.py` | Interception via PATH des outils de compilation et d’archivage |
 | `ft_moulinette/diagnostics.py` | Extraction des lignes/colonnes et remappage des chemins temporaires |
@@ -103,9 +103,9 @@ Les diagnostics fonctionnels de crash ou timeout Libft et Printf invitent à rel
 
 Même en mode fichier, le module teste l’ensemble de `ft_printf` ; seule la portée de Norminette est réduite à la cible. Les contrôles de présence, README et Makefile nécessitent une cible dossier.
 
-La sortie est binaire : préserver les NUL de `%c` et la comparaison du nombre d’octets retourné. Les douze groupes s’exécutent séparément : une erreur doit arrêter son groupe, tout en laissant les autres s’exécuter. Les appels internes définis dans le projet sont admis ; ne pas transposer l’interdiction des auxiliaires non `static` de Libft à Printf.
+La sortie est binaire : préserver les NUL de `%c` et la comparaison du nombre d’octets retourné. Les treize groupes s’exécutent séparément : une erreur doit arrêter son groupe, tout en laissant les autres s’exécuter. Les appels internes définis dans le projet sont admis ; ne pas transposer l’interdiction des auxiliaires non `static` de Libft à Printf.
 
-Les erreurs fonctionnelles Printf sont reformulées pédagogiquement tout en conservant la sortie brute. Les résultats de mémoire des groupes sont regroupés par diagnostic et distinguent sources et archive ; les problèmes de prototypes nomment le header attendu. Cela n’étend pas le périmètre des formats invalides, bonus, flags/largeurs/précisions, format NULL, `%s` NULL, erreurs d’écriture ou pannes malloc, qui restent hors périmètre.
+Les erreurs fonctionnelles Printf sont reformulées pédagogiquement tout en conservant la sortie brute. Les résultats de mémoire des groupes sont regroupés par diagnostic et distinguent sources et archive ; les problèmes de prototypes nomment le header attendu. Le groupe erreurs d’écriture exige le retour `-1` quand `write` échoue : descripteur fermé, disque plein (`/dev/full`) ou écriture interrompue par un signal. Une implémentation qui relance `write` après `EINTR` est rapportée en échec (dépassement de délai), car le pipe utilisé n’est jamais vidé ; ce groupe ajoute environ une seconde par exécution. Cela n’étend pas le périmètre des formats invalides, bonus, flags/largeurs/précisions, format NULL, `%s` NULL ou pannes malloc, qui restent hors périmètre.
 
 ### Get Next Line
 
@@ -161,7 +161,7 @@ python3 -m unittest discover -s tests -p 'test_install.py' -v
 | `test_oracles.py`, `references.py` | Références, messages d’échec et rejet de mutations incorrectes |
 | `test_full_project.py` | 43 fonctions, prototypes, véritable archive et 44 reconstructions source/header |
 | `test_build_audit.py`, `test_regressions.py` | Flags manquants, archive vide, nettoyage sans effet, globales static, mémoire et nettoyage de lstmap |
-| `test_printf.py` | Douze groupes, sources imbriquées, JSON, archive, NUL, retours, mutations, crashes/timeouts et fuite |
+| `test_printf.py` | Treize groupes, dont erreurs d’écriture, sources imbriquées, JSON, archive, NUL, retours, mutations, crashes/timeouts et fuite |
 | `test_gnl.py` | Prototype, symboles partagés/globaux, buffers, lignes/EOF, stdin/pipe, erreurs, pannes malloc et fuite Valgrind |
 | `test_diagnostics.py`, `test_failure_messages.py`, `test_report.py` | Emplacements, messages utiles, présentation et distinction des problèmes |
 | `test_cli.py` | Aide CLI, options, valeurs par défaut, erreurs de paramètres, codes de sortie et JSON |
@@ -192,7 +192,7 @@ L’aide CLI présente les descriptions des options, leurs valeurs par défaut, 
 | --- | --- | --- |
 | CLI, texte et JSON | Aide descriptive, exemples, rapports et diagnostics pédagogiques présents | Maintenir les contrats consommés par les éditeurs |
 | Libft 43 fonctions | Bancs, prototypes, allocations et archive implémentés | La suite finie ne couvre pas tous les programmes possibles |
-| Printf 12 groupes | Tests binaires, libc, archive et isolation implémentés | Hors périmètre détaillé plus haut |
+| Printf 13 groupes | Tests binaires, libc, archive et isolation implémentés | Hors périmètre détaillé plus haut |
 | Makefile | Règles, effets, flags, relink et reconstructions implémentés | Audit PATH contournable par chemins absolus ou outils différents |
 | Installation locale | Script et test d’installation présents ; test passé | Bash/Zsh pour les alias ; intégrations conservées séparément |
 | Éditeurs | Intégrations et scripts de build présents ; smoke test Neovim headless validé | Réception graphique à effectuer dans Neovim, VSCode et CLion |

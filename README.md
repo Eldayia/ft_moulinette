@@ -169,7 +169,7 @@ moulinette /chemin/vers/ft_printf/src/ft_printf.c --project printf
 
 Pour **Libft**, les sources voisines à la racine sont compilées pour fournir les dépendances, mais les tests fonctionnels portent sur la fonction sélectionnée. Un fichier auxiliaire reçoit `skip` pour le contrôle fonctionnel. Cibler un header ne lance pas les tests fonctionnels des fonctions.
 
-Pour **Printf**, la racine est le premier dossier parent contenant un `Makefile`, ou le dossier du fichier si aucun n’est trouvé. Toutes les sources C du projet sont compilées et les douze groupes de tests de `ft_printf` sont exécutés, même si la cible est un seul fichier C ou un header. Dans ce mode, la norme porte sur le fichier sélectionné.
+Pour **Printf**, la racine est le premier dossier parent contenant un `Makefile`, ou le dossier du fichier si aucun n’est trouvé. Toutes les sources C du projet sont compilées et les treize groupes de tests de `ft_printf` sont exécutés, même si la cible est un seul fichier C ou un header. Dans ce mode, la norme porte sur le fichier sélectionné.
 
 Les contrôles de présence, de README et de Makefile sont réservés au mode dossier.
 
@@ -265,17 +265,19 @@ projet, mais vérifie les dépendances externes et les données globales. Cette 
 finie ne certifie pas tous les comportements possibles (par exemple les erreurs
 de lecture transitoires ou la reprise après une panne d’allocation).
 
-### Printf 1.1 : 12 groupes
+### Printf 1.1 : 13 groupes
 
-Les groupes sont : texte littéral, `%c`, `%s`, `%p`, `%d`, `%i`, `%u`, `%x`, `%X`, `%%`, mélanges et cas aléatoires reproductibles.
+Les groupes sont : texte littéral, `%c`, `%s`, `%p`, `%d`, `%i`, `%u`, `%x`, `%X`, `%%`, mélanges, cas aléatoires reproductibles et erreurs d’écriture (descripteur fermé, disque plein, écriture interrompue par signal).
 
 - Comparaison du retour et de la sortie binaire exacte avec `snprintf` de la libc locale, y compris les octets NUL produits par `%c`.
 - Chaînes vides, longues jusqu’à 64 Kio, UTF-8, octets élevés, limites numériques, pointeurs, appels répétés et nombreux arguments.
 - Compilation des sources en sous-dossiers et des dépendances incluses dans le projet, notamment une libft embarquée.
 - Vérification de `int ft_printf(const char *, ...)`, des symboles externes, des variables globales, de la norme et de la mémoire.
-- Douze groupes exécutés séparément, puis rejoués contre `libftprintf.a` en mode dossier.
+- Treize groupes exécutés séparément, puis rejoués contre `libftprintf.a` en mode dossier.
 
-Le module n’impose pas de fichier principal nommé `ft_printf.c`, ni d’auxiliaires `static`. Il ne teste pas les bonus, flags, largeurs ou précisions, formats invalides, format NULL, `%s` avec NULL, erreurs d’écriture ou pannes de `malloc`. Le rendu des pointeurs suit la libc locale.
+Le module n’impose pas de fichier principal nommé `ft_printf.c`, ni d’auxiliaires `static`. Il ne teste pas les bonus, flags, largeurs ou précisions, formats invalides, format NULL, `%s` avec NULL ou pannes de `malloc`. Le rendu des pointeurs suit la libc locale.
+
+Le groupe erreurs d’écriture redirige la sortie vers un descripteur fermé, `/dev/full` ou un pipe plein, puis interrompt l’écriture avec `SIGALRM` : `ft_printf` doit retourner `-1` dans chacun des trois cas. Une implémentation qui relance `write` après `EINTR` est rapportée en échec par dépassement de délai, car le pipe utilisé n’est jamais vidé. Ce groupe ajoute environ une seconde par exécution.
 
 ### Makefile, README et norme
 

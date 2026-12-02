@@ -10,18 +10,25 @@ from ft_moulinette.engine import run, detect_project
 from ft_moulinette.printf_cases import GROUPS
 
 
+# L'oracle formate avec vsnprintf (appel libc interdit, donc détecté par le
+# contrôle des symboles) mais émet par write() : vprintf bufferise stdout et ne
+# renverrait jamais -1 quand write échoue, ce que le groupe error exige.
 REFERENCE = r'''
 #include "ft_printf.h"
 #include <stdio.h>
 #include <stdarg.h>
 #include <string.h>
 #include <stdlib.h>
+#include <unistd.h>
 int ft_printf(const char *format, ...)
 {
     va_list ap;
+    char output[200000];
     va_start(ap, format);
-    int result = vprintf(format, ap);
+    int result = vsnprintf(output, sizeof(output), format, ap);
     va_end(ap);
+    if (result < 0) return -1;
+    if (write(1, output, (size_t)result) != (ssize_t)result) return -1;
     return result;
 }
 '''
@@ -75,7 +82,13 @@ class PrintfTests(unittest.TestCase):
 
     def test_wrong_return(self):
         rows = self.results(self.fixture(REFERENCE.replace('return result;', 'return result+1;')))
-        self.assertTrue(all(r['status'] == 'fail' for r in rows if 'functional:' in r['check']))
+        # Le retour à result+1 ne casse que les groupes normaux : côté error,
+        # write échoue toujours et la référence renvoie -1 avant le retour
+        # final, donc la mutation y reste invisible.
+        mutated = [r for r in rows if 'functional:' in r['check'] and r['check'] != 'functional:error']
+        self.assertTrue(mutated)
+        self.assertTrue(all(r['status'] == 'fail' for r in mutated), mutated)
+        self.assertEqual(next(r['status'] for r in rows if r['check'] == 'functional:error'), 'pass')
 
     def test_mutations(self):
         mutations = {
@@ -98,11 +111,12 @@ class PrintfTests(unittest.TestCase):
                 self.assertIn('Retour attendu', row['message'])
 
     def test_binary_comparison(self):
-        body = REFERENCE.replace('int result = vprintf(format, ap);', r'''
-            char output[200000];
-            int result = vsnprintf(output, sizeof(output), format, ap);
-            fwrite(output, 1, strlen(output), stdout);
-        ''')
+        # fwrite s'arrête sur l'octet nul inclus par %c : octets en moins,
+        # retour correct — seul le comparateur d'octets du banc le détecte.
+        body = REFERENCE.replace(
+            'if (write(1, output, (size_t)result) != (ssize_t)result) return -1;',
+            'fwrite(output, 1, strlen(output), stdout);')
+        self.assertNotEqual(body, REFERENCE)
         rows = self.results(self.fixture(body))
         row = next(r for r in rows if r['check'] == 'functional:c')
         self.assertEqual(row['status'], 'fail')
@@ -144,14 +158,38 @@ class PrintfTests(unittest.TestCase):
         self.assertTrue(any(r['check'] == 'functional:mixed' for r in data['results']))
 
     def test_unbuffered_writes(self):
-        body = REFERENCE.replace('#include <stdio.h>', '#include <stdio.h>\n#include <unistd.h>')
-        body = body.replace('int result = vprintf(format, ap);', '''
-            char output[200000];
-            int result = vsnprintf(output, sizeof(output), format, ap);
-            if (write(1, output, (size_t)result) != result) abort();
-        ''')
+        # Écritures non bufferisées par morceaux : un échec de write, même
+        # partiel, renvoie -1 au lieu d'avorter, pour survivre au groupe error.
+        body = REFERENCE.replace(
+            'if (write(1, output, (size_t)result) != (ssize_t)result) return -1;',
+            '''
+            size_t done = 0;
+            while (done < (size_t)result) {
+                ssize_t written = write(1, output+done, (size_t)result-done);
+                if (written <= 0) return -1;
+                done += (size_t)written;
+            }
+            ''')
+        self.assertNotEqual(body, REFERENCE)
         rows = self.results(self.fixture(body))
         self.assertTrue(all(r['status'] == 'pass' for r in rows if 'functional:' in r['check']), rows)
+
+    def test_error_group(self):
+        rows = self.results(self.fixture())
+        row = next(r for r in rows if r['check'] == 'functional:error')
+        self.assertEqual(row['status'], 'pass', row)
+
+    def test_error_return_ignored(self):
+        # Sans le contrôle du retour de write, la référence renvoie le compte
+        # normal au lieu de -1 : seul le groupe error le détecte.
+        body = REFERENCE.replace(
+            'if (write(1, output, (size_t)result) != (ssize_t)result) return -1;',
+            '(void)write(1, output, (size_t)result);')
+        self.assertNotEqual(body, REFERENCE)
+        rows = self.results(self.fixture(body))
+        row = next(r for r in rows if r['check'] == 'functional:error')
+        self.assertEqual(row['status'], 'fail', row)
+        self.assertIn('Retour attendu : -1', row['message'])
 
     def test_timeout_isolated(self):
         body = REFERENCE.replace('    va_list ap;', 'if (strchr(format, \'s\')) {while (1) {}}\n    va_list ap;')

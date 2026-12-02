@@ -1,6 +1,6 @@
 """Binary-safe differential tests for the conversions in Printf 1.1."""
 
-GROUPS = ('literal', 'c', 's', 'p', 'd', 'i', 'u', 'x', 'X', 'percent', 'mixed', 'random')
+GROUPS = ('literal', 'c', 's', 'p', 'd', 'i', 'u', 'x', 'X', 'percent', 'mixed', 'random', 'error')
 
 HARNESS = r'''
 #define _POSIX_C_SOURCE 200809L
@@ -12,6 +12,8 @@ HARNESS = r'''
 #include <limits.h>
 #include <unistd.h>
 #include <sys/stat.h>
+#include <fcntl.h>
+#include <signal.h>
 
 static FILE *capture;
 static int saved_stdout;
@@ -66,6 +68,10 @@ static void verify(int reference, int result, const char *call)
     int result = ft_printf(__VA_ARGS__); \
     verify(reference, result, #__VA_ARGS__); \
 } while (0)
+static void on_alarm(int sig)
+{
+    (void)sig;
+}
 
 int main(int argc, char **argv)
 {
@@ -161,6 +167,56 @@ int main(int argc, char **argv)
             TEST("%d|%i|%u|%x|%X", d, d, u, u, u);
             TEST("%c%s%%%p", (int)(u % 256), str, (void *)(uintptr_t)u);
         }
+    } else if (!strcmp(group, "error")) {
+        struct { const char *name; int result; } sub[] = {
+            {"fd fermé", -1}, {"disque plein", INT_MIN}, {"interrompu", -1}};
+        if (fflush(stdout)) die("fflush stdout");
+        int keep = dup(STDOUT_FILENO);
+        if (keep < 0) die("dup stdout");
+        if (close(STDOUT_FILENO)) die("close stdout");
+        sub[0].result = ft_printf("fd ferme %d\n", 42);
+        if (dup2(keep, STDOUT_FILENO) < 0) die("restore stdout");
+        ++cases;
+        int full = open("/dev/full", O_WRONLY);
+        if (full >= 0) {
+            if (dup2(full, STDOUT_FILENO) < 0) die("redirect /dev/full");
+            sub[1].result = ft_printf("disque plein %s\n", "ok");
+            if (dup2(keep, STDOUT_FILENO) < 0) die("restore stdout");
+            close(full);
+            ++cases;
+        } else {
+            fprintf(stderr, "Cas /dev/full : indisponible (open a échoué)\n");
+            exit(2);
+        }
+        int fds[2];
+        if (pipe(fds)) die("pipe");
+        int flags = fcntl(fds[1], F_GETFL);
+        char buf[4096];
+        memset(buf, 'x', sizeof(buf));
+        if (flags < 0 || fcntl(fds[1], F_SETFL, flags | O_NONBLOCK)) die("nonblock pipe");
+        while (write(fds[1], buf, sizeof(buf)) > 0) ;
+        if (fcntl(fds[1], F_SETFL, flags)) die("blocking pipe");
+        if (dup2(fds[1], STDOUT_FILENO) < 0) die("redirect pipe");
+        struct sigaction action;
+        memset(&action, 0, sizeof(action));
+        action.sa_handler = on_alarm;
+        if (sigaction(SIGALRM, &action, NULL)) die("sigaction");
+        alarm(1);
+        sub[2].result = ft_printf("interrompu\n");
+        alarm(0);
+        if (dup2(keep, STDOUT_FILENO) < 0) die("restore stdout");
+        close(fds[0]); close(fds[1]);
+        ++cases;
+        close(keep);
+        int failed = 0;
+        for (size_t j = 0; j < sizeof(sub)/sizeof(*sub); ++j)
+            if (sub[j].result != -1)
+            {
+                fprintf(stderr, "Cas %s : écriture en échec\nRetour attendu : -1 ; obtenu : %d\n",
+                    sub[j].name, sub[j].result);
+                failed = 1;
+            }
+        if (failed) exit(1);
     } else return 2;
     fclose(capture);
     close(saved_stdout);
